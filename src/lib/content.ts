@@ -53,7 +53,9 @@ const SAVED = snapshot as unknown as {
 
 /**
  * Photographs prepared as plain files are served from those; any other stored
- * photograph is sized once by /photo/ and cached (see image-loader.ts).
+ * photograph is sized once by /photo/ and cached (see image-loader.ts). The
+ * storage id rides after a "#" so the loader can fetch the full size from
+ * the stored upload itself.
  */
 const PREPARED = baked as { uuids: Record<string, string>; shown: string[] };
 const SHOWN = new Set(PREPARED.shown);
@@ -61,7 +63,7 @@ const prepared = (src: string) => {
   const uuid = src.match(/\/api\/storage\/([0-9a-f-]{36})/)?.[1];
   if (!uuid) return src;
   const id = PREPARED.uuids[uuid];
-  return id && SHOWN.has(id) ? `/media/live/${id}.webp` : `/photo/${uuid}.webp`;
+  return id && SHOWN.has(id) ? `/media/live/${id}.webp#${uuid}` : `/photo/${uuid}.webp`;
 };
 
 export const isConvexConfigured = Boolean(CONVEX_URL);

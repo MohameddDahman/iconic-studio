@@ -35,15 +35,25 @@ const urlOf = new Map(files.map((f) => [f.id, f.url]));
 const byId = new Map(media.map((m) => [m._id, m]));
 
 const shown = new Set();
+/**
+ * The prepared address, with the upload's storage id after a "#": the full
+ * size is the stored upload itself, served through /files/ (src/lib/image-loader.ts),
+ * so no .full.webp copy is baked into the deployment.
+ */
+const addressOf = (id) => {
+  const url = urlOf.get(id);
+  const storageId = url ? new URL(url).pathname.split("/").pop() : "";
+  return `/media/live/${id}.webp${storageId ? `#${storageId}` : ""}`;
+};
 const resolve = (id) => {
   const m = id && byId.get(id);
   if (!m) return null;
   shown.add(m._id);
-  const out = { _id: m._id, src: `/media/live/${m._id}.webp`, alt: m.alt, caption: m.caption, width: m.width, height: m.height, blurDataURL: m.blurDataURL };
+  const out = { _id: m._id, src: addressOf(m._id), alt: m.alt, caption: m.caption, width: m.width, height: m.height, blurDataURL: m.blurDataURL };
   const n = m.nightId && byId.get(m.nightId);
   if (n) {
     shown.add(n._id);
-    out.night = { src: `/media/live/${n._id}.webp`, width: n.width, height: n.height, blurDataURL: n.blurDataURL };
+    out.night = { src: addressOf(n._id), width: n.width, height: n.height, blurDataURL: n.blurDataURL };
   }
   return out;
 };
@@ -82,7 +92,8 @@ async function make(file, build) {
 }
 const live = (id, tag) => path.join(LIVE, `${id}.${tag}`);
 for (const m of media) {
-  const wanted = [["w400.webp", 400, 62], ...(shown.has(m._id) ? [["w800.webp", 800, 66], ["full.webp", 0, 0]] : [])];
+  // No full.webp: the full size is the stored upload itself (see addressOf).
+  const wanted = [["w400.webp", 400, 62], ...(shown.has(m._id) ? [["w800.webp", 800, 66]] : [])];
   for (const [tag, width, quality] of wanted) {
     await make(live(m._id, tag), async () => {
       const input = sharp(await source(m._id));

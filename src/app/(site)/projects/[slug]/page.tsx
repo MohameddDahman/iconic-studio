@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: PageProps<"/projects/[slug]">
       images: [
         {
           url: /^\/(media\/live|photo)\//.test(project.cover.src)
-            ? project.cover.src.replace(/\.webp$/, ".og.jpg")
+            ? project.cover.src.split("#")[0].replace(/\.webp$/, ".og.jpg")
             : project.cover.src,
         },
       ],
