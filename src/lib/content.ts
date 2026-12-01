@@ -7,6 +7,7 @@ import snapshot from "./snapshot.json";
 import baked from "./baked-photos.json";
 import type { Media, Project, Spread, StudioLink, StudioSettings, Testimonial } from "./types";
 import type { Video } from "./video";
+import { CONTENT_AREAS, contentTag, type ContentArea } from "./content-areas";
 
 /**
  * The public site reads from Convex on the server, so pages arrive complete
@@ -18,11 +19,24 @@ import type { Video } from "./video";
 const CONVEX_URL = process.env.NEXT_PUBLIC_CONVEX_URL;
 /**
  * Every read is kept in the data cache until the desk says something changed
- * (app/api/refresh), so ordinary visits cost Convex nothing.
+ * (app/api/refresh), so ordinary visits cost Convex nothing. Each part of the
+ * site has its own tag, so a save refreshes only the part it touched.
  */
-const cachedFetch: typeof fetch = (input, init) =>
-  fetch(input, { ...init, cache: "force-cache", next: { revalidate: 60 * 60 * 24, tags: ["content"] } });
-const client = CONVEX_URL ? new ConvexHttpClient(CONVEX_URL, { fetch: cachedFetch }) : null;
+const clientFor = (area: ContentArea) =>
+  CONVEX_URL
+    ? new ConvexHttpClient(CONVEX_URL, {
+        fetch: (input, init) =>
+          fetch(input, {
+            ...init,
+            cache: "force-cache",
+            next: { revalidate: 60 * 60 * 24, tags: ["content", contentTag(area)] },
+          }),
+      })
+    : null;
+const clients = Object.fromEntries(CONTENT_AREAS.map((area) => [area, clientFor(area)])) as Record<
+  ContentArea,
+  ConvexHttpClient | null
+>;
 
 /**
  * The studio's published records as last saved from Convex (scripts/bake-photos.mjs).
@@ -87,7 +101,7 @@ const toMedia = (m: RemoteMedia, fallbackAlt = ""): Media | null =>
     : null;
 
 async function fromConvex<T>(run: () => Promise<T>, label: string): Promise<T | null> {
-  if (!client) return null;
+  if (!CONVEX_URL) return null;
   try {
     return await run();
   } catch (error) {
@@ -99,7 +113,7 @@ async function fromConvex<T>(run: () => Promise<T>, label: string): Promise<T | 
 /* ---- Projects ------------------------------------------------------------ */
 
 async function loadProjects(): Promise<Project[]> {
-  const rows = ((await fromConvex(() => client!.query(api.projects.listPublished, {}), "projects.listPublished")) ??
+  const rows = ((await fromConvex(() => clients.projects!.query(api.projects.listPublished, {}), "projects.listPublished")) ??
     SAVED.projects) as Rows;
 
   const projects = rows.flatMap((r: Record<string, unknown>): Project[] => {
@@ -151,7 +165,7 @@ export async function getFeaturedProjects(limit = 3): Promise<Project[]> {
 
 async function loadTestimonials(): Promise<Testimonial[]> {
   const rows = ((await fromConvex(
-    () => client!.query(api.testimonials.listPublished, {}),
+    () => clients.testimonials!.query(api.testimonials.listPublished, {}),
     "testimonials.listPublished",
   )) ?? SAVED.testimonials) as Rows;
 
@@ -173,7 +187,7 @@ export const getTestimonials = cache(loadTestimonials);
 /* ---- Monograph spreads --------------------------------------------------- */
 
 async function loadSpreads(): Promise<Spread[]> {
-  const rows = ((await fromConvex(() => client!.query(api.spreads.listPublished, {}), "spreads.listPublished")) ??
+  const rows = ((await fromConvex(() => clients.spreads!.query(api.spreads.listPublished, {}), "spreads.listPublished")) ??
     SAVED.spreads) as Rows;
 
   return rows
@@ -199,7 +213,7 @@ export const getSpreads = cache(loadSpreads);
 /* ---- Films --------------------------------------------------------------- */
 
 async function loadVideos(): Promise<Video[]> {
-  const rows = ((await fromConvex(() => client!.query(api.videos.listPublished, {}), "videos.listPublished")) ??
+  const rows = ((await fromConvex(() => clients.videos!.query(api.videos.listPublished, {}), "videos.listPublished")) ??
     SAVED.videos ??
     []) as Rows;
   return rows.map((r) => ({
@@ -220,7 +234,7 @@ export const getVideos = cache(loadVideos);
 /* ---- Settings ------------------------------------------------------------ */
 
 async function loadSettings(): Promise<StudioSettings> {
-  const row = (await fromConvex(() => client!.query(api.settings.get, {}), "settings.get")) ?? SAVED.settings;
+  const row = (await fromConvex(() => clients.settings!.query(api.settings.get, {}), "settings.get")) ?? SAVED.settings;
   if (!row) return SEED_SETTINGS;
   const r = row as Record<string, unknown>;
   return {

@@ -38,13 +38,6 @@ const TYPOLOGIES = [
 ] as const;
 const STAGES = ["Built", "On site", "Design stage"] as const;
 
-interface Photo {
-  _id: Id<"media">;
-  src: string;
-  alt: string;
-  night?: { src: string };
-}
-
 interface ProjectRow {
   _id: Id<"projects">;
   slug: string;
@@ -63,8 +56,10 @@ interface ProjectRow {
   /** Built from stock photography — replace or remove before launch. */
   placeholder?: boolean;
   order: number;
-  cover: Photo | null;
-  gallery: Photo[];
+  coverId?: Id<"media">;
+  galleryIds: Id<"media">[];
+  /** The register's thumbnail: the cover, or the first gallery photograph. */
+  thumb: { _id: Id<"media">; src: string; alt: string } | null;
 }
 
 /**
@@ -139,16 +134,15 @@ const draftFrom = (row: ProjectRow): Draft => ({
   featured: row.featured,
   published: row.published,
   placeholder: Boolean(row.placeholder),
-  coverId: row.cover?._id,
-  galleryIds: row.gallery.map((g) => g._id),
+  coverId: row.coverId,
+  galleryIds: row.galleryIds,
 });
 
 const miniButton =
   "annotation flex min-h-9 min-w-9 cursor-pointer items-center justify-center text-on-surface-muted transition-colors hover:text-accent disabled:cursor-not-allowed disabled:opacity-30";
 
 export default function ProjectsDesk() {
-  const projects = useQuery(api.projects.listAll) as ProjectRow[] | undefined;
-  const library = useQuery(api.media.list) as MediaRow[] | undefined;
+  const projects = useQuery(api.projects.register) as ProjectRow[] | undefined;
   const create = useMutation(api.projects.create);
   const update = useMutation(api.projects.update);
   const remove = useMutation(api.projects.remove);
@@ -162,6 +156,9 @@ export default function ProjectsDesk() {
   const [initial, setInitial] = useState("");
   const [picker, setPicker] = useState<"cover" | "gallery" | null>(null);
 
+  // The whole library is read only while a project is open: the register never
+  // needs it, and it is the largest thing the desk reads.
+  const library = useQuery(api.media.list, editingId !== null ? {} : "skip") as MediaRow[] | undefined;
   const photos = useMemo(() => new Map((library ?? []).map((photo) => [photo._id, photo])), [library]);
   const editing = projects?.find((p) => p._id === editingId);
 
@@ -601,7 +598,7 @@ export default function ProjectsDesk() {
       />
 
       <CompletedCount
-        onSite={projects?.filter((project) => project.published && (project.cover ?? project.gallery[0])).length}
+        onSite={projects?.filter((project) => project.published && project.thumb).length}
       />
 
       <div className="mb-6 flex flex-col gap-3 empty:hidden">
@@ -621,7 +618,7 @@ export default function ProjectsDesk() {
       {projects && projects.length > 0 && (
         <ul className="flex flex-col">
           {projects.map((project, i) => {
-            const thumb = project.cover ?? project.gallery[0];
+            const thumb = project.thumb;
             return (
               <li
                 key={project._id}

@@ -33,7 +33,7 @@ async function compress(canvas: HTMLCanvasElement) {
  * Get a photograph ready for the site, in the browser. Files straight from a
  * camera or a renderer run to tens of megabytes, far more than any screen can
  * show and enough to fill the studio’s storage, so what is uploaded is a copy
- * no larger than the site needs, along with its size and a 20px blur-up.
+ * no larger than the site needs, along with its size and an 8px blur-up.
  */
 async function prepare(file: File) {
   const bitmap = await createImageBitmap(file).catch(() => {
@@ -62,12 +62,16 @@ async function prepare(file: File) {
     }
   }
 
+  // An 8px preview on the long side: once the site blurs it, it looks the same as
+  // a larger one, and it is read with every list of the library, so it stays tiny.
   const blur = document.createElement("canvas");
-  blur.width = 20;
-  blur.height = Math.max(1, Math.round((bitmap.height / bitmap.width) * 20));
+  const edge = 8 / Math.max(bitmap.width, bitmap.height);
+  blur.width = Math.max(1, Math.round(bitmap.width * edge));
+  blur.height = Math.max(1, Math.round(bitmap.height * edge));
   const blurCtx = blur.getContext("2d");
   let blurDataURL: string | undefined;
   if (blurCtx) {
+    blurCtx.imageSmoothingQuality = "high";
     blurCtx.drawImage(bitmap, 0, 0, blur.width, blur.height);
     // Safari without webp encoding returns a png data URL; either is fine.
     blurDataURL = blur.toDataURL("image/webp", 0.5);

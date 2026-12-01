@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Image from "next/image";
 import { ConvexError } from "convex/values";
 import { useAuthToken } from "@convex-dev/auth/react";
+import { usePathname } from "next/navigation";
 import baked from "@/lib/baked-photos.json";
+import { areasForDeskPath, type ContentArea } from "@/lib/content-areas";
 import { cn } from "@/lib/utils";
 
 export function DeskHeader({
@@ -245,12 +247,52 @@ export function describeError(error: unknown) {
  * Run a desk action and keep its state: busy while it runs, the reason if it
  * failed, and a short-lived "done" once it worked.
  */
+/*
+ * Telling the public pages to read a change again. Saves made within a few
+ * seconds of each other — a run of reorders, say — are sent as one, naming only
+ * the parts of the site they can change, so each refresh costs the fewest reads.
+ */
+const REFRESH_DELAY = 3000;
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+let refreshAreas: Set<ContentArea> | "everything" = new Set();
+let refreshToken: string | null = null;
+
+function sendRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = undefined;
+  const areas = refreshAreas === "everything" ? undefined : [...refreshAreas];
+  refreshAreas = new Set();
+  if (!refreshToken) return;
+  void fetch("/api/refresh", {
+    method: "POST",
+    // Still delivered if the tab closes before the delay is up.
+    keepalive: true,
+    headers: { authorization: `Bearer ${refreshToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ areas }),
+  }).catch(() => {});
+}
+
+function scheduleRefresh(token: string, areas: ContentArea[] | null) {
+  refreshToken = token;
+  if (areas === null || refreshAreas === "everything") refreshAreas = "everything";
+  else for (const area of areas) refreshAreas.add(area);
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(sendRefresh, REFRESH_DELAY);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    if (refreshTimer) sendRefresh();
+  });
+}
+
 export function useRun() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const token = useAuthToken();
+  const pathname = usePathname();
 
   useEffect(() => {
     const pending = timer;
@@ -265,9 +307,7 @@ export function useRun() {
     try {
       await task();
       // The public pages keep what they last read; ask them to read the change.
-      if (token) {
-        void fetch("/api/refresh", { method: "POST", headers: { authorization: `Bearer ${token}` } }).catch(() => {});
-      }
+      if (token) scheduleRefresh(token, areasForDeskPath(pathname ?? ""));
       setDone(true);
       timer.current = setTimeout(() => setDone(false), 2600);
       return true;
@@ -277,7 +317,7 @@ export function useRun() {
     } finally {
       setBusy(false);
     }
-  }, [token]);
+  }, [token, pathname]);
 
   const clearError = useCallback(() => setError(null), []);
 

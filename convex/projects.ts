@@ -59,7 +59,22 @@ export const getBySlug = query({
   },
 });
 
-/** Drafts included — studio desk only. */
+/** The first photograph of a project that still has its file: its thumbnail in the register. */
+async function thumbOf(ctx: QueryCtx, doc: Doc<"projects">) {
+  for (const id of [doc.coverId, ...doc.galleryIds]) {
+    if (!id) continue;
+    const media = await ctx.db.get(id);
+    const src = media ? await ctx.storage.getUrl(media.storageId) : null;
+    if (media && src) return { _id: media._id, src, alt: media.alt };
+  }
+  return null;
+}
+
+/**
+ * Drafts included, with every gallery photograph — the shape a desk opened
+ * before the register below expects. Kept so such a tab keeps working until it
+ * is reloaded; nothing current reads it.
+ */
 export const listAll = query({
   args: {},
   handler: async (ctx) => {
@@ -67,6 +82,44 @@ export const listAll = query({
     const docs = await ctx.db.query("projects").withIndex("by_order").collect();
     docs.sort((a, b) => a.order - b.order);
     return Promise.all(docs.map((d) => shape(ctx, d)));
+  },
+});
+
+/**
+ * The desk's Projects screen, drafts included. The register shows one thumbnail
+ * per project, and the editor finds the rest in the library it opens, so this
+ * reads one photograph per project instead of every gallery: it runs again
+ * after every save on the Projects screen.
+ */
+export const register = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireStudio(ctx);
+    const docs = await ctx.db.query("projects").withIndex("by_order").collect();
+    docs.sort((a, b) => a.order - b.order);
+    return Promise.all(
+      docs.map(async (doc) => ({
+        _id: doc._id,
+        slug: doc.slug,
+        title: doc.title,
+        reference: doc.reference,
+        year: doc.year,
+        location: doc.location,
+        typology: doc.typology,
+        stage: doc.stage,
+        brief: doc.brief,
+        statement: doc.statement,
+        materials: doc.materials,
+        facts: doc.facts,
+        featured: doc.featured,
+        published: doc.published,
+        placeholder: doc.placeholder,
+        order: doc.order,
+        coverId: doc.coverId,
+        galleryIds: doc.galleryIds,
+        thumb: await thumbOf(ctx, doc),
+      })),
+    );
   },
 });
 

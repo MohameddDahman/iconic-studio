@@ -42,7 +42,10 @@ export default defineSchema({
      */
     nightId: v.optional(v.id("media")),
     createdAt: v.number(),
-  }).index("by_created", ["createdAt"]),
+  })
+    .index("by_created", ["createdAt"])
+    // Deleting a photograph finds the ones it was the evening version of without reading the library.
+    .index("by_night", ["nightId"]),
 
   projects: defineTable({
     slug: v.string(),

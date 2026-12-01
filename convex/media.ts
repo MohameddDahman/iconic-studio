@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { internalQuery, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { clean, now, requireStudio } from "./lib";
@@ -77,6 +77,15 @@ export const generateUploadUrl = mutation({
   },
 });
 
+/**
+ * The blur-up kept with each photograph is an 8px preview, about 120 characters.
+ * Every list of the library reads it for every photograph, so a larger one — the
+ * 20px previews of the first uploads ran to 900 — multiplies the database reads.
+ * Anything longer is dropped; the photograph then simply loads without one.
+ */
+const MAX_BLUR = 400;
+const smallBlur = (blur: string | undefined) => (blur && blur.length <= MAX_BLUR ? blur : undefined);
+
 /** Step two: record what was uploaded, with the dimensions measured in the browser. */
 const photoFields = {
   storageId: v.id("_storage"),
@@ -100,7 +109,14 @@ export const createMany = mutation({
     await requireStudio(ctx);
     const ids: Id<"media">[] = [];
     for (const item of items) {
-      ids.push(await ctx.db.insert("media", { ...item, alt: clean(item.alt, 300), createdAt: now() }));
+      ids.push(
+        await ctx.db.insert("media", {
+          ...item,
+          alt: clean(item.alt, 300),
+          blurDataURL: smallBlur(item.blurDataURL),
+          createdAt: now(),
+        }),
+      );
     }
     return ids;
   },
@@ -119,7 +135,12 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     await requireStudio(ctx);
-    return await ctx.db.insert("media", { ...args, alt: clean(args.alt, 300), createdAt: now() });
+    return await ctx.db.insert("media", {
+      ...args,
+      alt: clean(args.alt, 300),
+      blurDataURL: smallBlur(args.blurDataURL),
+      createdAt: now(),
+    });
   },
 });
 
@@ -177,9 +198,11 @@ export const remove = mutation({
         });
       }
     }
-    for (const other of await ctx.db.query("media").collect()) {
-      if (other.nightId === id) await ctx.db.patch(other._id, { nightId: undefined });
-    }
+    const lit = await ctx.db
+      .query("media")
+      .withIndex("by_night", (q) => q.eq("nightId", id))
+      .collect();
+    for (const other of lit) await ctx.db.patch(other._id, { nightId: undefined });
 
     await ctx.storage.delete(doc.storageId);
     await ctx.db.delete(id);
@@ -198,7 +221,30 @@ export const files = internalQuery({
     ),
 });
 
-/** The whole library, newest first — the picker and the Photographs desk. */
+/**
+ * Swap in smaller blur-up previews, made from the stored ones on the developer's
+ * machine (no photograph is downloaded). Only the preview changes. Command line only:
+ *   npx convex run media:setBlurs '{ "items": [{ "id": "…", "blurDataURL": "data:…" }] }' --prod
+ */
+export const setBlurs = internalMutation({
+  args: { items: v.array(v.object({ id: v.id("media"), blurDataURL: v.string() })) },
+  handler: async (ctx, { items }) => {
+    let changed = 0;
+    for (const { id, blurDataURL } of items) {
+      const doc = await ctx.db.get(id);
+      const blur = smallBlur(blurDataURL);
+      if (!doc || !blur || (doc.blurDataURL && doc.blurDataURL.length <= blur.length)) continue;
+      await ctx.db.patch(id, { blurDataURL: blur });
+      changed++;
+    }
+    return changed;
+  },
+});
+
+/**
+ * The whole library, newest first — the picker and the Photographs desk. The desk
+ * draws its thumbnails from prepared files, so the blur-ups stay out of the answer.
+ */
 export const list = query({
   args: {},
   handler: async (ctx) => {
@@ -207,7 +253,20 @@ export const list = query({
     const rows = [];
     for (const doc of docs) {
       const media = await resolveMedia(ctx, doc);
-      if (media) rows.push({ ...media, nightId: doc.nightId, bytes: doc.bytes, createdAt: doc.createdAt });
+      if (!media) continue;
+      const { night } = media;
+      rows.push({
+        _id: media._id,
+        src: media.src,
+        alt: media.alt,
+        caption: media.caption,
+        width: media.width,
+        height: media.height,
+        ...(night ? { night: { src: night.src, width: night.width, height: night.height } } : {}),
+        nightId: doc.nightId,
+        bytes: doc.bytes,
+        createdAt: doc.createdAt,
+      });
     }
     return rows;
   },
