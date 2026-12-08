@@ -3,9 +3,8 @@ import SplitHeading from "@/components/motion/SplitHeading";
 import { Reveal } from "@/components/motion/Reveal";
 import CtaLink from "@/components/site/CtaLink";
 import FooterWordmark from "./FooterWordmark";
-import { DISCIPLINES } from "@/lib/practice";
 import { NAV_SHEETS, STUDIO } from "@/lib/routes";
-import { getSettings } from "@/lib/content";
+import { getPages, getSettings } from "@/lib/content";
 import { telHref, whatsappHref } from "@/lib/contact";
 
 const contactClass = "inline-flex min-h-10 items-center transition-colors duration-300 hover:text-accent";
@@ -15,7 +14,7 @@ const away = { target: "_blank", rel: "noreferrer noopener" } as const;
 
 export default async function SiteFooter({ showVideos = false }: { showVideos?: boolean }) {
   const sheets = NAV_SHEETS.filter((sheet) => sheet.key !== "videos" || showVideos);
-  const settings = await getSettings();
+  const [settings, pages] = await Promise.all([getSettings(), getPages()]);
   const year = new Date().getFullYear();
   const whatsapp = settings.whatsapp ? whatsappHref(settings.whatsapp, STUDIO.legalName) : "";
 
@@ -73,7 +72,7 @@ export default async function SiteFooter({ showVideos = false }: { showVideos?: 
                 Directions ↗
               </a>
             )}
-            <p className="mt-4 text-sm text-on-surface-muted">Principal — {STUDIO.principal}</p>
+            <p className="mt-4 text-sm text-on-surface-muted">Principal — {pages.studio.principalName}</p>
           </div>
 
           <nav aria-label="Footer" className="lg:col-span-3">
@@ -100,7 +99,7 @@ export default async function SiteFooter({ showVideos = false }: { showVideos?: 
           <div className="lg:col-span-3">
             <h2 className="eyebrow mb-6 text-on-surface-faint">Services</h2>
             <ul className="space-y-1">
-              {DISCIPLINES.map((d) => (
+              {pages.services.disciplines.map((d) => (
                 <li key={d.id}>
                   <TransitionLink
                     href={`/services#${d.id}`}

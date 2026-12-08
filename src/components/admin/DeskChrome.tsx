@@ -14,6 +14,8 @@ export const DESK = [
   { href: "/admin/videos", label: "Videos", sheet: "X-925" },
   { href: "/admin/reviews", label: "Reviews", sheet: "X-930" },
   { href: "/admin/monograph", label: "Monograph", sheet: "X-940" },
+  { href: "/admin/services", label: "Services", sheet: "X-950" },
+  { href: "/admin/studio", label: "Studio", sheet: "X-960" },
   { href: "/admin/settings", label: "Settings", sheet: "X-970" },
 ];
 

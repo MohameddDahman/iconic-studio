@@ -5,43 +5,27 @@ import ProcessSteps from "@/components/site/ProcessSteps";
 import CtaLink from "@/components/site/CtaLink";
 import SplitHeading from "@/components/motion/SplitHeading";
 import { Reveal, RevealImage } from "@/components/motion/Reveal";
-import { STAGES } from "@/lib/practice";
 import { STUDIO } from "@/lib/routes";
-import { img } from "@/lib/media";
 import credits from "@/lib/media-credits.json";
-import { getSettings } from "@/lib/content";
+import { getPages, getSettings } from "@/lib/content";
+import { emphasis } from "@/lib/emphasis";
 
 // Content is read from the data cache, refreshed when the desk saves (app/api/refresh); this is only a backstop.
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
-  title: "Studio",
-  description: `Iconic is an interior design and execution studio led by ${STUDIO.principal}.`,
-};
-
-const PRINCIPLES = [
-  {
-    n: "01",
-    title: "Drawn before it is built",
-    body: "Every decision is made on paper and on screen first — plans, ceiling and lighting layouts, elevations and 3D — so the site builds exactly what you approved.",
-  },
-  {
-    n: "02",
-    title: "Lit for day and night",
-    body: "Key rooms are designed and rendered twice, because a room that works at noon can still fail at nine in the evening.",
-  },
-  {
-    n: "03",
-    title: "One team, one standard",
-    body: "The people who design your space supervise its execution — from the empty shell to the last object on the shelf.",
-  },
-];
+export async function generateMetadata(): Promise<Metadata> {
+  const { studio } = await getPages();
+  return {
+    title: "Studio",
+    description: `${STUDIO.name} is an interior design and execution studio led by ${studio.principalName}.`,
+  };
+}
 
 export default async function StudioPage() {
-  const settings = await getSettings();
-
-  const drawing = img("stock/drafting-00.jpg", "Hands drawing a floor plan with a scale ruler");
-  const board = img("stock/material-29.jpg", "A material board with fabric swatches, a book and a glass vase");
+  const [settings, { studio: page, services }] = await Promise.all([getSettings(), getPages()]);
+  const drawing = page.principalMedia;
+  const board = page.quoteMedia;
+  const [opening, ...rest] = page.principalText;
   const photographers = [...new Set(Object.values(credits as Record<string, { photographer: string }>).map((c) => c.photographer))]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b));
@@ -51,13 +35,9 @@ export default async function StudioPage() {
       <PageHeader
         sheet="04"
         eyebrow="Studio"
-        title={
-          <>
-            One studio, from drawing <em>to handover.</em>
-          </>
-        }
-        lead={settings.intro}
-        media={img("stock/drafting-26.jpg", "")}
+        title={emphasis(page.title)}
+        lead={page.lead || settings.intro}
+        media={{ ...page.media, alt: "" }}
       />
 
       <section data-surface="day" className="bg-surface py-[var(--spacing-bay-lg)] text-on-surface">
@@ -79,22 +59,21 @@ export default async function StudioPage() {
 
           <div className="flex flex-col justify-center lg:col-span-6 lg:col-start-7">
             <p className="eyebrow mb-8 text-accent">(01) The principal</p>
-            <SplitHeading className="inked text-d2 leading-[0.95] tracking-[-0.02em]">{STUDIO.principal}</SplitHeading>
-            <Reveal stagger className="mt-8 flex flex-col gap-5">
-              <p className="text-lead leading-[1.55]">
-                Iconic is led by an engineer, and it shows in the drawings. Every project gets a
-                complete set before anything is ordered — plans, ceiling and lighting layouts,
-                elevations and joinery details — and then the same studio builds it.
-              </p>
-              <p className="text-on-surface-muted">
-                That is unusual. Most studios hand a set of renders to a contractor and hope. We would
-                rather be the ones who make the shadow gap work on a wall that is not quite straight.
-              </p>
-              <p className="text-on-surface-muted">
-                Clients who followed their whole project from abroad are among the ones we are proudest
-                of — their words are further down this page.
-              </p>
-            </Reveal>
+            <SplitHeading className="inked text-d2 leading-[0.95] tracking-[-0.02em]">{page.principalName}</SplitHeading>
+            {page.principalText.length > 0 && (
+              <Reveal stagger className="mt-8 flex flex-col gap-5">
+                {opening && (
+                  <p dir="auto" className="text-lead leading-[1.55]">
+                    {opening}
+                  </p>
+                )}
+                {rest.map((paragraph, i) => (
+                  <p key={i} dir="auto" className="text-on-surface-muted">
+                    {paragraph}
+                  </p>
+                ))}
+              </Reveal>
+            )}
           </div>
         </div>
       </section>
@@ -104,13 +83,15 @@ export default async function StudioPage() {
           <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
             <div className="lg:col-span-7">
               <p className="eyebrow mb-8 text-accent">(02) How we work</p>
-              <SplitHeading className="inked text-d2 leading-[0.95] tracking-[-0.02em]">
-                Three things we <em>never skip.</em>
-              </SplitHeading>
+              {page.principlesTitle && (
+                <SplitHeading className="inked text-d2 leading-[0.95] tracking-[-0.02em]">
+                  {emphasis(page.principlesTitle)}
+                </SplitHeading>
+              )}
             </div>
           </div>
           <Reveal stagger className="mt-16 grid border-t border-l border-rule md:grid-cols-3">
-            {PRINCIPLES.map((principle) => (
+            {page.principles.map((principle) => (
               <div key={principle.n} className="flex flex-col gap-6 border-r border-b border-rule p-8 md:p-10">
                 <span className="annotation text-accent">{principle.n}</span>
                 <h3 className="inked text-d4 leading-[1.05]">{principle.title}</h3>
@@ -139,17 +120,17 @@ export default async function StudioPage() {
         </RevealImage>
         <div className="sheet absolute inset-x-0 bottom-0 pb-12">
           <p className="inked max-w-3xl text-d3 leading-[1.05] text-bone">
-            Samples are chosen in the room they are <em>going into.</em>
+            {emphasis(page.quote)}
           </p>
         </div>
       </section>
 
-      <ProcessSteps stages={STAGES} index="(03)" />
+      <ProcessSteps stages={services.stages} index="(03)" />
 
       <section data-surface="day" className="bg-surface pb-[var(--spacing-bay)] text-on-surface">
         <div className="sheet flex flex-col gap-10 border-t border-rule pt-12 md:flex-row md:items-end md:justify-between">
           <SplitHeading className="inked max-w-2xl text-d3 leading-[1] tracking-[-0.015em]">
-            The work is the <em>argument.</em>
+            {emphasis(page.closingTitle)}
           </SplitHeading>
           <div className="flex flex-wrap gap-3">
             <CtaLink href="/projects">See the projects</CtaLink>

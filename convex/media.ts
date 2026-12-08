@@ -3,6 +3,7 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { clean, now, requireStudio } from "./lib";
+import { dropFromPages, pageUses } from "./pages";
 
 /** A second rendering of the same view — same frame, different light. */
 export interface ResolvedVariant {
@@ -203,6 +204,7 @@ export const remove = mutation({
       .withIndex("by_night", (q) => q.eq("nightId", id))
       .collect();
     for (const other of lit) await ctx.db.patch(other._id, { nightId: undefined });
+    await dropFromPages(ctx, id);
 
     await ctx.storage.delete(doc.storageId);
     await ctx.db.delete(id);
@@ -291,6 +293,7 @@ export const usage = query({
       add(spread.mediaId, `Monograph — ${spread.title}`);
       add(spread.mediaBId, `Monograph — ${spread.title} (inset)`);
     }
+    for (const use of await pageUses(ctx)) add(use.id, use.label);
     // Evening versions are worked out by the library from the list it already
     // has; reading every photograph here again would cost a full read per change.
 

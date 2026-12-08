@@ -8,6 +8,15 @@ import baked from "./baked-photos.json";
 import type { Media, Project, Spread, StudioLink, StudioSettings, Testimonial } from "./types";
 import type { Video } from "./video";
 import { CONTENT_AREAS, contentTag, type ContentArea } from "./content-areas";
+import { img } from "./media";
+import { anchorIds, numbered, type Discipline, type Stage } from "./practice";
+import {
+  SERVICES_DEFAULTS,
+  STUDIO_DEFAULTS,
+  type PagePhoto,
+  type ServicesPageData,
+  type StudioPageData,
+} from "./page-defaults";
 
 /**
  * The public site reads from Convex on the server, so pages arrive complete
@@ -255,3 +264,107 @@ async function loadSettings(): Promise<StudioSettings> {
 }
 
 export const getSettings = cache(loadSettings);
+
+/* ---- Services and Studio pages -------------------------------------------- */
+
+export interface ServicesContent {
+  /** A word between *stars* is set in italics: render with emphasis(). */
+  title: string;
+  lead: string;
+  media: Media;
+  disciplines: Discipline[];
+  /** The work stages, also on the home page and the Studio page. */
+  stages: Stage[];
+  questionsTitle: string;
+  questions: { q: string; a: string }[];
+  closingTitle: string;
+  closingText: string;
+}
+
+export interface StudioContent {
+  title: string;
+  /** Empty: the page shows the introduction from Settings. */
+  lead: string;
+  media: Media;
+  principalName: string;
+  principalText: string[];
+  principalMedia: Media;
+  principlesTitle: string;
+  principles: { n: string; title: string; body: string }[];
+  quote: string;
+  quoteMedia: Media;
+  closingTitle: string;
+}
+
+/** As convex/pages.ts:get sends a photograph: its library copy looked up, or a bundled file. */
+type SentPhoto = PagePhoto & { media?: RemoteMedia };
+type SentServices = Omit<ServicesPageData, "photo" | "services"> & {
+  photo: SentPhoto;
+  services: (Omit<ServicesPageData["services"][number], "photo"> & { photo: SentPhoto })[];
+};
+type SentStudio = Omit<StudioPageData, "photo" | "principalPhoto" | "quotePhoto"> & {
+  photo: SentPhoto;
+  principalPhoto: SentPhoto;
+  quotePhoto: SentPhoto;
+};
+
+/** A library photograph that still exists, or a bundled picture. */
+const hasPhoto = (photo: SentPhoto) => Boolean((photo.mediaId && photo.media) || photo.file);
+
+/** The photograph a slot shows: the studio's own pick, else the bundled picture, else the slot's default. */
+function photoFor(photo: SentPhoto, fallback: PagePhoto): Media {
+  const picked = photo.media ? toMedia(photo.media, photo.alt ?? "") : null;
+  if (picked) return picked;
+  return photo.file ? img(photo.file, photo.alt ?? "") : img(fallback.file!, fallback.alt ?? "");
+}
+
+async function loadPages(): Promise<{ services: ServicesContent; studio: StudioContent }> {
+  const sent = (await fromConvex(() => clients.pages!.query(api.pages.get, {}), "pages.get")) as {
+    services: SentServices | null;
+    studio: SentStudio | null;
+  } | null;
+
+  const s: SentServices = sent?.services ?? SERVICES_DEFAULTS;
+  const header = photoFor(s.photo, SERVICES_DEFAULTS.photo);
+  const ids = anchorIds(s.services.map((service) => service.name));
+  const services: ServicesContent = {
+    title: s.title,
+    lead: s.lead,
+    media: header,
+    disciplines: s.services.map((service, i) => ({
+      id: ids[i],
+      n: numbered(i),
+      name: service.name,
+      line: service.line,
+      body: service.body,
+      includes: service.includes,
+      // A service without a photograph of its own shows the page's.
+      media: hasPhoto(service.photo) ? photoFor(service.photo, SERVICES_DEFAULTS.photo) : header,
+    })),
+    stages: s.steps.map((step, i) => ({ n: numbered(i), name: step.name, note: step.note })),
+    questionsTitle: s.questionsTitle,
+    questions: s.questions,
+    closingTitle: s.closingTitle,
+    closingText: s.closingText,
+  };
+
+  const t: SentStudio = sent?.studio ?? STUDIO_DEFAULTS;
+  const studio: StudioContent = {
+    title: t.title,
+    lead: t.lead,
+    media: photoFor(t.photo, STUDIO_DEFAULTS.photo),
+    principalName: t.principalName,
+    principalText: t.principalText,
+    principalMedia: photoFor(t.principalPhoto, STUDIO_DEFAULTS.principalPhoto),
+    principlesTitle: t.principlesTitle,
+    principles: t.principles.map((principle, i) => ({ n: numbered(i), ...principle })),
+    quote: t.quote,
+    quoteMedia: photoFor(t.quotePhoto, STUDIO_DEFAULTS.quotePhoto),
+    closingTitle: t.closingTitle,
+  };
+
+  return { services, studio };
+}
+
+/** The Services and Studio pages, as saved from the desk or as the site was built. */
+export const getPages = cache(loadPages);

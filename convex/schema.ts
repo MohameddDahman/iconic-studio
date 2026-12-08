@@ -23,6 +23,53 @@ export const projectStage = v.union(
   v.literal("Design stage"),
 );
 
+/**
+ * A photograph on the Services or Studio page: one from the library, or one of
+ * the pictures bundled with the site (the file under public/media/), which is
+ * what each slot shows until the studio picks its own.
+ */
+export const pagePhoto = v.object({
+  mediaId: v.optional(v.id("media")),
+  file: v.optional(v.string()),
+  alt: v.optional(v.string()),
+});
+
+/** The Services page, and the work stages it shares with the home page and the Studio page. */
+export const servicesPageFields = {
+  title: v.string(),
+  lead: v.string(),
+  photo: pagePhoto,
+  services: v.array(
+    v.object({
+      name: v.string(),
+      line: v.string(),
+      body: v.string(),
+      includes: v.array(v.string()),
+      photo: pagePhoto,
+    }),
+  ),
+  steps: v.array(v.object({ name: v.string(), note: v.string() })),
+  questionsTitle: v.string(),
+  questions: v.array(v.object({ q: v.string(), a: v.string() })),
+  closingTitle: v.string(),
+  closingText: v.string(),
+};
+
+/** The Studio page. An empty lead shows the introduction from Settings. */
+export const studioPageFields = {
+  title: v.string(),
+  lead: v.string(),
+  photo: pagePhoto,
+  principalName: v.string(),
+  principalText: v.array(v.string()),
+  principalPhoto: pagePhoto,
+  principlesTitle: v.string(),
+  principles: v.array(v.object({ title: v.string(), body: v.string() })),
+  quote: v.string(),
+  quotePhoto: pagePhoto,
+  closingTitle: v.string(),
+};
+
 export default defineSchema({
   ...authTables,
 
@@ -139,4 +186,8 @@ export default defineSchema({
     /** Every project the studio has finished, shown on the home page — published or not. */
     completedProjects: v.optional(v.number()),
   }),
+
+  /** Singletons, like the settings: the words and pictures of /services and /studio. Until saved, the site shows its own. */
+  servicesPage: defineTable({ ...servicesPageFields, updatedAt: v.number() }),
+  studioPage: defineTable({ ...studioPageFields, updatedAt: v.number() }),
 });

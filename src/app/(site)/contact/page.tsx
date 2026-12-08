@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import PageHeader from "@/components/site/PageHeader";
 import { Reveal } from "@/components/motion/Reveal";
 import { STUDIO } from "@/lib/routes";
-import { getSettings } from "@/lib/content";
+import { getPages, getSettings } from "@/lib/content";
 import { mapEmbedSrc, mapPlaceId, telHref, whatsappHref } from "@/lib/contact";
 
 // Content is read from the data cache, refreshed when the desk saves (app/api/refresh); this is only a backstop.
@@ -29,7 +29,7 @@ const linkClass =
 const away = { target: "_blank", rel: "noreferrer noopener" } as const;
 
 export default async function ContactPage() {
-  const settings = await getSettings();
+  const [settings, { studio }] = await Promise.all([getSettings(), getPages()]);
   const place = await mapPlaceId(settings.mapUrl);
 
   return (
@@ -89,7 +89,7 @@ export default async function ContactPage() {
                   Directions on Google Maps ↗
                 </a>
               )}
-              <p className="mt-3 text-sm text-on-surface-muted">Principal — {STUDIO.principal}</p>
+              <p className="mt-3 text-sm text-on-surface-muted">Principal — {studio.principalName}</p>
             </div>
 
             <div>

@@ -5,8 +5,7 @@ import DayNight from "@/components/site/DayNight";
 import FeaturedWork from "@/components/site/FeaturedWork";
 import ProcessSteps from "@/components/site/ProcessSteps";
 import MonographTeaser from "@/components/site/MonographTeaser";
-import { DISCIPLINES, STAGES } from "@/lib/practice";
-import { getFeaturedProjects, getProjects, getSettings, getSpreads, getTestimonials } from "@/lib/content";
+import { getFeaturedProjects, getPages, getProjects, getSettings, getSpreads, getTestimonials } from "@/lib/content";
 import { socialProfiles } from "@/lib/social";
 import type { Project, Typology } from "@/lib/types";
 
@@ -44,12 +43,13 @@ const slideFor = (project: Project, src?: string): HeroSlide => ({
 });
 
 export default async function HomePage() {
-  const [projects, featured, testimonials, spreads, settings] = await Promise.all([
+  const [projects, featured, testimonials, spreads, settings, pages] = await Promise.all([
     getProjects(),
     getFeaturedProjects(6),
     getTestimonials(),
     getSpreads(),
     getSettings(),
+    getPages(),
   ]);
 
   const preferred = HERO_PREFERENCE.flatMap(({ slug, src }) => {
@@ -67,7 +67,7 @@ export default async function HomePage() {
 
   const stats = [
     { value: projects.length, label: "Projects in the portfolio" },
-    { value: DISCIPLINES.length, label: "Design disciplines" },
+    { value: pages.services.disciplines.length, label: "Design disciplines" },
     { value: new Set(projects.map((p) => SECTOR[p.typology])).size, label: "Sectors, homes to hotels" },
     { value: testimonials.length, label: "Client reviews" },
   ];
@@ -84,7 +84,7 @@ export default async function HomePage() {
         statement="We design interiors where the light, the materials and the way you move through a room all agree — then our own team builds them, so the room you approved is exactly the room you walk into."
         stats={stats}
       />
-      <Disciplines items={DISCIPLINES} />
+      <Disciplines items={pages.services.disciplines} />
       {living && bath && (
         <DayNight
           living={living.media}
@@ -94,7 +94,7 @@ export default async function HomePage() {
         />
       )}
       <FeaturedWork projects={featured} total={projects.length} />
-      <ProcessSteps stages={STAGES} />
+      <ProcessSteps stages={pages.services.stages} />
       <MonographTeaser spreads={spreads} />
     </>
   );

@@ -189,6 +189,10 @@ const PREPARED = (baked as { uuids: Record<string, string> }).uuids;
  * A photograph uploaded since is sized once by /photo/ and cached.
  */
 const deskLoader = ({ src }: { src: string; width: number }) => {
+  // A picture bundled with the site: its 400px copy sits beside it.
+  if (src.startsWith("/media/")) {
+    return /\.(w400|w800|full)\.webp$/.test(src) ? src : src.replace(/\.(jpe?g|png|webp)$/i, ".w400.webp");
+  }
   const uuid = src.match(/\/api\/storage\/([0-9a-f-]{36})/)?.[1];
   if (!uuid) return src;
   const id = PREPARED[uuid];
