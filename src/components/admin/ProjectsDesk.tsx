@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import MediaLibrary, { type MediaRow } from "./MediaLibrary";
+import MediaLibrary from "./MediaLibrary";
 import CompletedCount from "./CompletedCount";
 import {
   Btn,
@@ -22,6 +22,7 @@ import {
 } from "./ui";
 import { scrollToTop } from "@/components/motion/ScrollSync";
 import { drawingNumber, slugify } from "@/lib/utils";
+import { useLibrary } from "./useLibrary";
 
 const TYPOLOGIES = [
   "Apartment",
@@ -158,7 +159,7 @@ export default function ProjectsDesk() {
 
   // The whole library is read only while a project is open: the register never
   // needs it, and it is the largest thing the desk reads.
-  const library = useQuery(api.media.list, editingId !== null ? {} : "skip") as MediaRow[] | undefined;
+  const library = useLibrary(editingId !== null);
   const photos = useMemo(() => new Map((library ?? []).map((photo) => [photo._id, photo])), [library]);
   const editing = projects?.find((p) => p._id === editingId);
 
@@ -561,6 +562,7 @@ export default function ProjectsDesk() {
             </h2>
             <MediaLibrary
               mode="select"
+              rows={library ?? null}
               selected={picker === "cover" ? (draft.coverId ? [draft.coverId] : []) : draft.galleryIds}
               onToggle={(id) => {
                 if (picker === "cover") {

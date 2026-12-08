@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
@@ -223,6 +224,18 @@ export const files = internalQuery({
     ),
 });
 
+/** The same a part at a time (two reads a photograph), since the whole library no longer fits in one query. */
+export const filesPage = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("media").paginate({ cursor, numItems: 1500 });
+    return {
+      files: await Promise.all(page.page.map(async (m) => ({ id: m._id, url: await ctx.storage.getUrl(m.storageId) }))),
+      next: page.isDone ? null : page.continueCursor,
+    };
+  },
+});
+
 /**
  * Swap in smaller blur-up previews, made from the stored ones on the developer's
  * machine (no photograph is downloaded). Only the preview changes. Command line only:
@@ -243,34 +256,57 @@ export const setBlurs = internalMutation({
   },
 });
 
+/** One photograph as the desk's library lists it. The desk draws thumbnails from prepared files, so no blur-up. */
+async function libraryRows(ctx: QueryCtx, docs: Doc<"media">[]) {
+  const rows = [];
+  for (const doc of docs) {
+    const media = await resolveMedia(ctx, doc);
+    if (!media) continue;
+    const { night } = media;
+    rows.push({
+      _id: media._id,
+      src: media.src,
+      alt: media.alt,
+      caption: media.caption,
+      width: media.width,
+      height: media.height,
+      ...(night ? { night: { src: night.src, width: night.width, height: night.height } } : {}),
+      nightId: doc.nightId,
+      bytes: doc.bytes,
+      createdAt: doc.createdAt,
+    });
+  }
+  return rows;
+}
+
 /**
- * The whole library, newest first — the picker and the Photographs desk. The desk
- * draws its thumbnails from prepared files, so the blur-ups stay out of the answer.
+ * The library in one go, newest first. A query stops at 4,096 reads and each
+ * photograph costs two or more, so past about 2,000 photographs this fails: the
+ * desk reads listPage instead. Kept for desk tabs opened before that.
  */
 export const list = query({
   args: {},
   handler: async (ctx) => {
     await requireStudio(ctx);
     const docs = await ctx.db.query("media").withIndex("by_created").order("desc").take(2000);
-    const rows = [];
-    for (const doc of docs) {
-      const media = await resolveMedia(ctx, doc);
-      if (!media) continue;
-      const { night } = media;
-      rows.push({
-        _id: media._id,
-        src: media.src,
-        alt: media.alt,
-        caption: media.caption,
-        width: media.width,
-        height: media.height,
-        ...(night ? { night: { src: night.src, width: night.width, height: night.height } } : {}),
-        nightId: doc.nightId,
-        bytes: doc.bytes,
-        createdAt: doc.createdAt,
-      });
-    }
-    return rows;
+    return await libraryRows(ctx, docs);
+  },
+});
+
+/** At most four reads a photograph (record, file, evening record, its file): 700 stays under the limit. */
+const LIBRARY_PAGE = 700;
+
+/** The library a page at a time, newest first — the desk loads every page (useLibrary). */
+export const listPage = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    await requireStudio(ctx);
+    const page = await ctx.db
+      .query("media")
+      .withIndex("by_created")
+      .order("desc")
+      .paginate({ ...paginationOpts, numItems: Math.min(paginationOpts.numItems, LIBRARY_PAGE) });
+    return { ...page, page: await libraryRows(ctx, page.page) };
   },
 });
 

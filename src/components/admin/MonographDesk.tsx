@@ -5,7 +5,7 @@ import { scrollToTop } from "@/components/motion/ScrollSync";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import MediaLibrary, { type MediaRow } from "./MediaLibrary";
+import MediaLibrary from "./MediaLibrary";
 import {
   Btn,
   Chip,
@@ -20,6 +20,7 @@ import {
   useLeaveWarning,
   useRun,
 } from "./ui";
+import { useLibrary } from "./useLibrary";
 
 interface SpreadRow {
   _id: Id<"spreads">;
@@ -69,7 +70,7 @@ type Slot = "plate" | "inset";
 
 export default function MonographDesk() {
   const spreads = useQuery(api.spreads.listAll) as SpreadRow[] | undefined;
-  const library = useQuery(api.media.list) as MediaRow[] | undefined;
+  const library = useLibrary();
   const projects = useQuery(api.projects.options);
   const create = useMutation(api.spreads.create);
   const update = useMutation(api.spreads.update);
@@ -244,6 +245,7 @@ export default function MonographDesk() {
               </h2>
               <MediaLibrary
                 mode="select"
+                rows={library ?? null}
                 selected={slotId(picker) ? [slotId(picker) as Id<"media">] : []}
                 onToggle={(id) => setSlot(picker, slotId(picker) === id ? undefined : id)}
               />

@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { PagePhoto } from "@/lib/page-defaults";
-import MediaLibrary, { type MediaRow } from "./MediaLibrary";
+import MediaLibrary from "./MediaLibrary";
+import { useLibrary } from "./useLibrary";
 import { Btn, Thumb } from "./ui";
 
 /*
@@ -23,7 +22,7 @@ export type Preview = { src: string; alt: string } | null;
 export function usePhotoPicker(saved: Record<string, { src: string; alt: string }> | undefined) {
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Record<string, { src: string; alt: string }>>({});
-  const library = useQuery(api.media.list, open ? {} : "skip") as MediaRow[] | undefined;
+  const library = useLibrary(open !== null);
 
   const remember = useCallback(
     (id: string) => {
@@ -40,7 +39,7 @@ export function usePhotoPicker(saved: Record<string, { src: string; alt: string 
     return fallback;
   };
 
-  return { open, setOpen, remember, preview };
+  return { open, setOpen, remember, preview, library };
 }
 
 export function PhotoSlot({
@@ -81,6 +80,7 @@ export function PhotoSlot({
         <div className="border-t border-rule pt-5">
           <MediaLibrary
             mode="select"
+            rows={picker.library ?? null}
             selected={photo.mediaId ? [photo.mediaId as Id<"media">] : []}
             onToggle={(id) => {
               picker.remember(id);

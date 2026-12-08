@@ -121,9 +121,27 @@ async function fromConvex<T>(run: () => Promise<T>, label: string): Promise<T | 
 
 /* ---- Projects ------------------------------------------------------------ */
 
+/**
+ * Every published project, read in parts: one query may read only 4,096
+ * records, and the projects' photographs alone take more than that. Each part
+ * is cached like any other read. If any part fails, the saved copy stands in
+ * whole, never a half list.
+ */
+async function readProjects(): Promise<Rows> {
+  const rows: Rows = [];
+  for (let start: number | null = 0, parts = 0; start !== null && parts < 50; parts++) {
+    const part = (await clients.projects!.query(api.projects.listPublishedPart, { start })) as {
+      projects: Rows;
+      next: number | null;
+    };
+    rows.push(...part.projects);
+    start = part.next;
+  }
+  return rows;
+}
+
 async function loadProjects(): Promise<Project[]> {
-  const rows = ((await fromConvex(() => clients.projects!.query(api.projects.listPublished, {}), "projects.listPublished")) ??
-    SAVED.projects) as Rows;
+  const rows = ((await fromConvex(readProjects, "projects.listPublishedPart")) ?? SAVED.projects) as Rows;
 
   const projects = rows.flatMap((r: Record<string, unknown>): Project[] => {
     const gallery = ((r.gallery ?? []) as RemoteMedia[])

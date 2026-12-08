@@ -47,6 +47,39 @@ export const listPublished = query({
   },
 });
 
+/*
+ * Convex stops a single query at 4,096 reads, and every photograph costs two
+ * (its record and its file) — four with an evening version. With 85 projects
+ * and some 2,100 photographs, listPublished went over in December 2026 and the
+ * site fell back to its saved copy. The site now reads the projects in parts,
+ * each kept well under the limit.
+ */
+const READ_BUDGET = 3200;
+const worstCase = (doc: Doc<"projects">) => ((doc.coverId ? 1 : 0) + doc.galleryIds.length) * 4;
+
+/** The published projects from `start`, as many as fit in one query; `next` is where the following part starts. */
+export const listPublishedPart = query({
+  args: { start: v.number() },
+  handler: async (ctx, { start }) => {
+    const docs = await ctx.db
+      .query("projects")
+      .withIndex("by_published_order", (q) => q.eq("published", true))
+      .collect();
+    docs.sort((a, b) => a.order - b.order);
+    let reads = docs.length;
+    const projects = [];
+    let i = Math.max(0, Math.floor(start));
+    for (; i < docs.length; i++) {
+      const cost = worstCase(docs[i]);
+      // Always at least one project, so a very large one is never skipped.
+      if (projects.length > 0 && reads + cost > READ_BUDGET) break;
+      projects.push(await shape(ctx, docs[i]));
+      reads += cost;
+    }
+    return { projects, next: i < docs.length ? i : null };
+  },
+});
+
 export const getBySlug = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {

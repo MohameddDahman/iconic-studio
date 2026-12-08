@@ -7,6 +7,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { useMediaUpload } from "./useMediaUpload";
 import { Btn, DeskPhoto, Empty, Field, Notice, Thumb, inputClass, useLeaveWarning, useRun } from "./ui";
 import { cn } from "@/lib/utils";
+import { useLibrary } from "./useLibrary";
 
 export interface MediaRow {
   _id: Id<"media">;
@@ -140,14 +141,22 @@ export default function MediaLibrary({
   selected = [],
   onToggle,
   exclude = [],
+  rows,
 }: {
   mode?: "manage" | "select";
   selected?: Id<"media">[];
   onToggle?: (id: Id<"media">) => void;
   /** Photographs not to offer — for instance the one an evening version is being chosen for. */
   exclude?: Id<"media">[];
+  /**
+   * The library, when the screen around the picker has already read it (null
+   * while it is still loading), so it is not read twice. Left out, the picker
+   * reads it itself.
+   */
+  rows?: MediaRow[] | null;
 }) {
-  const media = useQuery(api.media.list) as MediaRow[] | undefined;
+  const own = useLibrary(rows === undefined);
+  const media = rows === undefined ? own : (rows ?? undefined);
   const usage = useQuery(api.media.usage, mode === "manage" ? {} : "skip");
   const { upload, items } = useMediaUpload();
   const [busy, setBusy] = useState(false);

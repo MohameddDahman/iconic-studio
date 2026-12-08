@@ -30,7 +30,14 @@ fs.mkdirSync(CACHE, { recursive: true });
 
 const projects = table("projects"), media = table("media"), spreads = table("spreads");
 const testimonials = table("testimonials"), settings = table("settings"), videos = table("videos");
-const files = JSON.parse(exec(["run", "media:files", "{}"]));
+// A part at a time: the whole library no longer fits in one query (4,096 reads).
+const files = [];
+for (let cursor = null; ; ) {
+  const part = JSON.parse(exec(["run", "media:filesPage", JSON.stringify({ cursor })]));
+  files.push(...part.files);
+  if (!part.next) break;
+  cursor = part.next;
+}
 const urlOf = new Map(files.map((f) => [f.id, f.url]));
 const byId = new Map(media.map((m) => [m._id, m]));
 
