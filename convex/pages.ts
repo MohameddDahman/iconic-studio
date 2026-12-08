@@ -17,7 +17,7 @@ type Photo = Infer<typeof pagePhoto>;
 /** A photograph with its library copy looked up, for the public pages. */
 async function resolvePhoto(ctx: QueryCtx, photo: Photo) {
   const media = photo.mediaId ? await resolveMediaId(ctx, photo.mediaId) : null;
-  return { file: photo.file, alt: photo.alt, media };
+  return { mediaId: photo.mediaId, file: photo.file, alt: photo.alt, media };
 }
 
 const strip = <T extends { _id: unknown; _creationTime: unknown; updatedAt: unknown }>(doc: T) => {

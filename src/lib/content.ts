@@ -308,8 +308,8 @@ type SentStudio = Omit<StudioPageData, "photo" | "principalPhoto" | "quotePhoto"
   quotePhoto: SentPhoto;
 };
 
-/** A library photograph that still exists, or a bundled picture. */
-const hasPhoto = (photo: SentPhoto) => Boolean((photo.mediaId && photo.media) || photo.file);
+/** A library photograph that still exists (looked up as media), or a bundled picture. */
+const hasPhoto = (photo: SentPhoto) => Boolean(photo.media || photo.file);
 
 /** The photograph a slot shows: the studio's own pick, else the bundled picture, else the slot's default. */
 function photoFor(photo: SentPhoto, fallback: PagePhoto): Media {
